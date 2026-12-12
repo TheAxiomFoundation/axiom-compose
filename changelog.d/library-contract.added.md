@@ -1,1 +1,1 @@
-Add tests for the public Python exports, reuse of one corpus index across programs in either order, and the CLI's calls to the library (#5).
+Document the caller-owned corpus cache and test public Python calls, indexed composition in both program orders against fresh baselines, and CLI parity with the library (#5).
