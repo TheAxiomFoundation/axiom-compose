@@ -63,7 +63,9 @@ class ProgramSpec:
         if not outputs:
             raise SpecError("outputs must contain at least one output name")
 
-        scope_raw = raw.get("scope") or {}
+        scope_raw = raw.get("scope")
+        if scope_raw is None:
+            scope_raw = {}
         if not isinstance(scope_raw, Mapping):
             raise SpecError("scope must be a mapping")
         # Reserved-but-unimplemented scope filters must not be silently
