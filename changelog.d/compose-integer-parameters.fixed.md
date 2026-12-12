@@ -1,0 +1,1 @@
+Compose now rejects `True` for `arity` in `derived_relation` and `data_relation` and for `minimum_index` and `maximum_index` in `table_lookup_with_extension`. If you used `True` to mean one, pass `1` instead.

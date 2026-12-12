@@ -339,6 +339,6 @@ def _entity_kinds(parameters: Mapping[str, Any], key: str) -> tuple[str, ...]:
 
 def _positive_int(parameters: Mapping[str, Any], key: str) -> int:
     value = parameters.get(key)
-    if not isinstance(value, int) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise TransformationError(f"{key} must be a positive integer")
     return value
