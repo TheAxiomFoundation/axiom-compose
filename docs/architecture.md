@@ -24,12 +24,13 @@ generic pattern.
 `axiom_compose.compose(spec, corpus_state)` is pure. It does not read files,
 environment variables, time, or network. Callers can build `CorpusState` from
 their environment, but the resulting state is explicit input.
+`compose()` never invokes the engine. Callers decide when to run the program.
 
 ## Corpus Index
 
-Producer discovery is a startup/cache concern, not per-query work. A consumer
-loads `rulespec-*` roots with `load_corpus_from_roots(...)` or otherwise builds
-a `CorpusState`, then attaches a `CorpusIndex` with `with_corpus_index(...)`.
+Cache one indexed `CorpusState` per corpus SHA and reuse it across programs.
+`load_corpus_from_roots(...)` builds the index for you. If you construct the
+state yourself, call `with_corpus_index(...)` once before you cache it.
 
 The index records:
 
