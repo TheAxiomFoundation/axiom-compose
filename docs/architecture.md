@@ -25,9 +25,9 @@ generic pattern.
 environment variables, time, or network. Callers can build `CorpusState` from
 their environment, but the resulting state is explicit input.
 
-Consumers such as `axiom-oracles` and `dashboard-builder` import `compose`
-directly from `axiom_compose` and own engine invocation. The CLI is a
-convenience wrapper that loads the inputs and writes the composed source.
+Applications such as `axiom-oracles` and `dashboard-builder` should import
+`compose` directly from `axiom_compose` and decide when to invoke the engine.
+The CLI loads the inputs and writes the composed source.
 
 ## Corpus Index
 

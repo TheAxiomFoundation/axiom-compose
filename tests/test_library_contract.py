@@ -46,7 +46,9 @@ def benefit_modules():
 
 def _indexed_corpus(modules):
     return api.with_corpus_index(
-        corpus_state=api.CorpusState(modules=deepcopy(modules), corpus_sha="fixture-sha")
+        corpus_state=api.CorpusState(
+            modules=deepcopy(modules), corpus_sha="fixture-sha"
+        )
     )
 
 
@@ -141,7 +143,9 @@ def test_cached_corpus_survives_composition_in_either_order(
 
 
 @pytest.mark.parametrize("with_root", [False, True], ids=["no-roots", "explicit-root"])
-def test_cli_matches_direct_library_output(with_root, monkeypatch, tmp_path, capsysbinary):
+def test_cli_matches_direct_library_output(
+    with_root, monkeypatch, tmp_path, capsysbinary
+):
     monkeypatch.delenv("AXIOM_RULESPEC_REPO_ROOTS", raising=False)
     path = Path(__file__).parent / "fixtures" / "simple-benefit.yaml"
     args = [str(path)]
@@ -151,9 +155,17 @@ def test_cli_matches_direct_library_output(with_root, monkeypatch, tmp_path, cap
         root.mkdir()
         args.extend(["--rulespec-root", str(root)])
         corpus = api.load_corpus_from_roots(roots=[root], corpus_sha=None)
+        assert corpus.index is not None
     expected = api.compose(spec=api.load_spec(path=path), corpus_state=corpus)
+    received = []
 
+    def record_compose(spec, corpus_state):
+        received.append(corpus_state)
+        return api.compose(spec=spec, corpus_state=corpus_state)
+
+    monkeypatch.setattr(cli, "compose", record_compose)
     assert cli.main(args) == 0
+    assert received == [corpus]
     captured = capsysbinary.readouterr()
     assert captured.out == expected.source
     assert captured.err == b""
