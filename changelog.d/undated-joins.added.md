@@ -1,0 +1,1 @@
+A transformation without `effective_from` now applies on the days on which every rule and parameter that its formula names has a version. Specs that state `effective_from` compose to the same bytes as before.
