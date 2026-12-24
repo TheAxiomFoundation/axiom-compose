@@ -12,6 +12,7 @@ from typing import Any, Mapping, Protocol
 import yaml
 
 from .coverage import FORMULA_KEYWORDS
+from .joins import JoinDateError, date_undated_joins
 from .spec import ProgramSpec
 from .transformations import build_transformation
 
@@ -95,7 +96,11 @@ def compose(spec: ProgramSpec, corpus_state: CorpusState) -> RunnableProgram:
     imports = dependency_closure(root_imports, corpus_state)
     _assert_imports_resolve(imports, corpus_state)
     rules = [
-        build_transformation(item.pattern, {"pattern": item.pattern, **item.parameters})
+        build_transformation(
+            item.pattern,
+            {"pattern": item.pattern, **item.parameters},
+            allow_undated=True,
+        )
         for item in spec.transformations
     ]
     rules, gated_outputs = _apply_auto_gate_outputs(spec, corpus_state, imports, rules)
@@ -122,6 +127,11 @@ def compose(spec: ProgramSpec, corpus_state: CorpusState) -> RunnableProgram:
     # over-permissive answer" trap that bit CA SNAP. Specs can opt out per
     # output via `acknowledged_incomplete:` for honest bootstrap states.
     _assert_eligibility_coverage(spec, rules_by_name, gated_outputs)
+
+    try:
+        rules = date_undated_joins(rules, rules_by_name)
+    except JoinDateError as exc:
+        raise ComposeError(str(exc)) from exc
 
     payload: dict[str, Any] = {
         "format": "rulespec/v1",
@@ -1273,7 +1283,9 @@ def _apply_auto_gate_outputs(
         effective_from = (rule.get("versions") or [{}])[0].get("effective_from")
         if effective_from:
             wrapper_params["effective_from"] = effective_from
-        new_rules.append(build_transformation("all_of", wrapper_params))
+        new_rules.append(
+            build_transformation("all_of", wrapper_params, allow_undated=True)
+        )
 
     return new_rules, frozenset(processed)
 

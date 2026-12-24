@@ -47,3 +47,27 @@ If composition needs a derived value, first decide which bucket it belongs to:
 - Pure parameter: add data to the spec schema.
 
 Do not create a program module in this repository.
+
+## Start dates
+
+A transformation may leave out `effective_from`. The joined rule then applies on
+the days on which every rule and parameter that its formula names has a version,
+so the spec does not state a date of its own:
+
+```yaml
+transformations:
+  - pattern: any_of
+    name: example_eligible
+    dtype: Judgment
+    conditions: [old_route_eligible, new_route_eligible]
+```
+
+If `new_route_eligible` starts on 2026-03-01, `example_eligible` starts there
+too. A gap in an input is a gap in the join. Facts that the caller supplies and
+data relations set no limit; a join that names nothing else starts on
+0001-01-01, as the corpus writes a rule without a start. State `effective_from`
+only when a source gives the join its own start.
+
+Composition fails when the inputs have no day in common. It also fails when the
+predicate of a `derived_relation` has a gap: the engine reads one version of a
+derived relation, and it does not use that version's dates.

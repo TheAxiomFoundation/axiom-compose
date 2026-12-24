@@ -20,8 +20,16 @@ Rule = dict[str, Any]
 Builder = Callable[[Mapping[str, Any]], Rule]
 
 
-def build_transformation(pattern: str, parameters: Mapping[str, Any]) -> Rule:
-    """Build one RuleSpec rule from a named generic pattern."""
+def build_transformation(
+    pattern: str, parameters: Mapping[str, Any], *, allow_undated: bool = False
+) -> Rule:
+    """Build one RuleSpec rule from a named generic pattern.
+
+    ``allow_undated`` accepts parameters without ``effective_from`` and leaves
+    the start out of the rule's version. Only ``compose`` asks for it: it sees
+    the rules that the formula names and dates the version from them
+    (``joins.py``). A key that is present must still hold a start.
+    """
 
     try:
         builder = PATTERNS[pattern]
@@ -30,7 +38,12 @@ def build_transformation(pattern: str, parameters: Mapping[str, Any]) -> Rule:
         raise TransformationError(
             f"unknown transformation pattern {pattern!r}; available: {available}"
         ) from exc
-    return builder(parameters)
+    rule = builder(parameters)
+    if not allow_undated and any(
+        "effective_from" not in version for version in rule.get("versions", ())
+    ):
+        raise TransformationError("effective_from must be a non-empty string")
+    return rule
 
 
 def sum_terms(parameters: Mapping[str, Any]) -> Rule:
@@ -131,7 +144,6 @@ def derived_relation(parameters: Mapping[str, Any]) -> Rule:
     predicate = _identifier(parameters, "predicate")
     slot_entities = _strings(parameters, "slot_entities")
 
-    effective_from = _string(parameters, "effective_from")
     source = _string(
         parameters,
         "source",
@@ -151,7 +163,7 @@ def derived_relation(parameters: Mapping[str, Any]) -> Rule:
         "source": source,
         "versions": [
             {
-                "effective_from": effective_from,
+                **_stated_start(parameters),
                 "formula": predicate,
             }
         ],
@@ -252,7 +264,6 @@ def _base_rule(
     formula: str,
     dtype: str | None = None,
 ) -> Rule:
-    effective_from = _string(parameters, "effective_from")
     source = _string(
         parameters,
         "source",
@@ -267,7 +278,7 @@ def _base_rule(
         "source": source,
         "versions": [
             {
-                "effective_from": effective_from,
+                **_stated_start(parameters),
                 "formula": formula,
             }
         ],
@@ -276,6 +287,13 @@ def _base_rule(
     if unit is not None:
         rule["unit"] = _string(parameters, "unit")
     return rule
+
+
+def _stated_start(parameters: Mapping[str, Any]) -> dict[str, str]:
+    """The ``effective_from`` entry of a version; empty when none is stated."""
+    if "effective_from" not in parameters:
+        return {}
+    return {"effective_from": _string(parameters, "effective_from")}
 
 
 def _string(
