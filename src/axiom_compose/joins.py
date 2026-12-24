@@ -24,7 +24,8 @@ from typing import Any
 from .coverage import FORMULA_KEYWORDS
 
 # The parts of a formula as the engine's lexer reads them. Text values, comments
-# and numbers come first, because each can hold the letters of a rule's name.
+# and numbers come first, because each can hold the letters of a rule's name. One
+# difference: the engine reads "a/b" without spaces as one input, not as names.
 _FORMULA_PART_RE = re.compile(
     r'''
     """.*?(?:"""|\Z)
