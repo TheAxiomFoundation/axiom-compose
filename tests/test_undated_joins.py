@@ -206,22 +206,58 @@ def test_from_and_to_are_read_like_the_engine_reads_them():
     ]
 
 
-def test_a_rule_name_in_a_text_value_or_a_comment_is_not_an_input():
+@pytest.mark.parametrize(
+    "formula",
+    [
+        'first and kind == "second"  # not second',
+        "first# not second",
+        r'first and kind == "a \" second"',
+        "first and kind == 'second'",
+        '"""reads second""" first',
+    ],
+)
+def test_a_rule_name_in_a_text_value_or_a_comment_is_not_an_input(formula):
     rules = [_rule("first", "2020-01-01"), _rule("second", "2026-03-01")]
 
-    join = _compose(
-        rules,
-        _formula('first and kind == "second"  # not second', dtype="Judgment"),
-    )["join"]
+    join = _compose(rules, _formula(formula, dtype="Judgment"))["join"]
 
     assert _days(join) == [("2020-01-01", None)]
 
 
 @pytest.mark.parametrize(
-    "version", [{"formula": "1"}, {"effective_from": "2026-13-01", "formula": "1"}]
+    "formula",
+    [
+        r'kind == "a\"" and second and other == "b"',
+        'kind == "#" and second',
+        "first and second",
+    ],
 )
-def test_an_input_without_a_readable_start_is_refused(version):
-    rules = [{"name": "first", "kind": "derived", "versions": [version]}]
+def test_a_rule_name_after_a_text_value_is_an_input(formula):
+    rules = [_rule("first", "2020-01-01"), _rule("second", "2026-03-01")]
+
+    join = _compose(rules, _formula(formula, dtype="Judgment"))["join"]
+
+    assert _days(join) == [("2026-03-01", None)]
+
+
+def test_a_name_with_a_capital_letter_is_an_input():
+    rules = [_rule("first", "2020-01-01"), _rule("paragraph_8B", "2026-03-01")]
+
+    join = _compose(rules, _formula("first and paragraph_8B", dtype="Judgment"))["join"]
+
+    assert _days(join) == [("2026-03-01", None)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"versions": [{"formula": "1"}]},
+        {"versions": [{"effective_from": "2026-13-01", "formula": "1"}]},
+        {"formula": "1"},
+    ],
+)
+def test_an_input_without_a_readable_start_is_refused(body):
+    rules = [{"name": "first", "kind": "derived", **body}]
 
     with pytest.raises(ComposeError, match="'first'.*effective_from"):
         _compose(rules, _formula("first + 1"))
@@ -236,33 +272,50 @@ def test_joins_that_read_each_other_are_refused():
         )
 
 
-def test_a_filtered_relation_takes_the_days_of_its_predicate():
-    rules = [
-        _rule("member_counts", "2025-10-01"),
-        {
-            "name": "member_of_household",
-            "kind": "data_relation",
-            "data_relation": {"arity": 2, "arguments": ["Person", "Household"]},
-        },
-    ]
+MEMBERS = {
+    "name": "member_of_household",
+    "kind": "data_relation",
+    "data_relation": {"arity": 2, "arguments": ["Person", "Household"]},
+}
+UNIT = {
+    "pattern": "derived_relation",
+    "name": "member_of_unit",
+    "arity": 2,
+    "source_relation": "member_of_household",
+    "entity": "Unit",
+    "member_relation": "member",
+    "predicate": "member_counts",
+    "slot_entities": ["Person", "Unit"],
+}
 
+
+def test_a_filtered_relation_takes_the_days_of_its_predicate():
     composed = _compose(
-        rules,
-        {
-            "pattern": "derived_relation",
-            "name": "member_of_unit",
-            "arity": 2,
-            "source_relation": "member_of_household",
-            "entity": "Unit",
-            "member_relation": "member",
-            "predicate": "member_counts",
-            "slot_entities": ["Person", "Unit"],
-        },
+        [_rule("member_counts", "2025-10-01"), MEMBERS],
+        UNIT,
         _formula("len(member_of_unit)"),
     )
 
     assert _days(composed["member_of_unit"]) == [("2025-10-01", None)]
     assert _days(composed["join"]) == [("2025-10-01", None)]
+
+
+def test_a_filtered_relation_with_a_gap_is_refused():
+    # The engine reads one version of a derived relation.
+    gap = _rule("member_counts", ("2020-01-01", "2020-12-31"), "2022-01-01")
+
+    with pytest.raises(ComposeError, match="'member_of_unit'.*has a gap"):
+        _compose([gap, MEMBERS], UNIT, _formula("len(member_of_unit)"))
+
+
+@pytest.mark.parametrize("other", [{}, {"effective_from": "2026-01-01"}])
+def test_two_joins_with_one_name_are_refused_when_one_is_undated(other):
+    with pytest.raises(ComposeError, match="two transformations are named 'join'"):
+        _compose(
+            [_rule("first", "2020-01-01")],
+            _any_of("first"),
+            _any_of("first", **other),
+        )
 
 
 def test_an_auto_gated_undated_output_takes_the_days_of_its_gates():

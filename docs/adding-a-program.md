@@ -64,5 +64,7 @@ transformations:
 
 If `new_route_eligible` starts on 2026-03-01, `example_eligible` starts there
 too. A gap in an input is a gap in the join. Facts that the caller supplies and
-data relations set no limit. Composition fails when the inputs have no day in
-common. State `effective_from` only when a source gives the join its own start.
+data relations set no limit; a join that names nothing else starts on 0001-01-01,
+as the corpus writes a rule without a start. Composition fails when the inputs
+have no day in common, and when the predicate of a `derived_relation` has a gap,
+because the engine reads one version of a derived relation. State `effective_from` only when a source gives the join its own start.

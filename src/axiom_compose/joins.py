@@ -23,10 +23,18 @@ from typing import Any
 
 from .coverage import FORMULA_KEYWORDS
 
-_IDENTIFIER_RE = re.compile(r"\b([a-z][a-z0-9_]*)\b")
-# Text values and comments can hold a rule's name without reading the rule. A
-# comment follows whitespace; the "#" of a qualified reference does not.
-_NOT_READ_RE = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'|(?:^|(?<=\s))#[^\n]*", re.MULTILINE)
+# The parts of a formula as the engine's lexer reads them. Text values, comments
+# and numbers come first, because each can hold the letters of a rule's name.
+_FORMULA_PART_RE = re.compile(
+    r'''
+    """.*?(?:"""|\Z)
+    | "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*'
+    | \#[^\n]*
+    | [0-9][0-9_]*
+    | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
+    ''',
+    re.DOTALL | re.VERBOSE,
+)
 
 #: First and last day, both included. ``None`` is a version without an end.
 Days = tuple[date, date | None]
@@ -53,6 +61,11 @@ def date_undated_joins(
     }
     if not undated:
         return list(rules)
+
+    names = [rule.get("name") for rule in rules]
+    for name in undated:
+        if names.count(name) > 1:
+            raise JoinDateError(f"two transformations are named {name!r}")
 
     found: dict[str, list[Days]] = {}
     open_joins: list[str] = []
@@ -86,6 +99,11 @@ def date_undated_joins(
                 f"join {name!r} has no day on which every rule that it names "
                 f"has a version: {stated}"
             )
+        if len(common) > 1 and undated[name].get("kind") == "derived_relation":
+            raise JoinDateError(
+                f"derived relation {name!r} needs one unbroken range of days, "
+                f"and its predicate has a gap: {_text(common)}"
+            )
         found[name] = common
         return common
 
@@ -112,10 +130,10 @@ def _names_read(rule: Mapping[str, Any]) -> list[str]:
     """The names in a join's formula, and the relation that it filters."""
     texts = [str(version.get("formula", "")) for version in rule["versions"]]
     names = [
-        name
+        part["name"]
         for text in texts
-        for name in _IDENTIFIER_RE.findall(_NOT_READ_RE.sub(" ", text))
-        if name not in FORMULA_KEYWORDS
+        for part in _FORMULA_PART_RE.finditer(text)
+        if part["name"] and part["name"] not in FORMULA_KEYWORDS
     ]
     source = (rule.get("derived_relation") or {}).get("source_relation")
     if source is not None:
@@ -130,7 +148,7 @@ def _stated_days(name: str, rule: Mapping[str, Any]) -> list[Days] | None:
     versions = rule.get("versions")
     if not isinstance(versions, list) or not versions:
         # The engine also reads one version from the rule itself.
-        if rule.get("effective_from") is None and rule.get("from") is None:
+        if not any(key in rule for key in ("formula", "effective_from", "from")):
             return None
         versions = [rule]
     days: list[Days] = []
