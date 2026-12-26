@@ -108,6 +108,10 @@ def conditional_value(parameters: Mapping[str, Any]) -> Rule:
 def derived_relation(parameters: Mapping[str, Any]) -> Rule:
     """Create a derived_relation rule (filtered membership over a source relation).
 
+    `current_slot` locates the entity whose members are filtered and
+    `related_slot` locates each member in the source tuple.
+    When neither is supplied the engine uses 1 and 0 respectively.
+
     The runtime semantics live in axiom-rules-engine: given a source relation
     (e.g. member_of_household) and a per-member judgment, build a filtered
     relation that downstream rules can scope to via `entity:`. The aggregations
@@ -147,6 +151,7 @@ def derived_relation(parameters: Mapping[str, Any]) -> Rule:
             "entity": entity,
             "member_relation": member_relation,
             "slot_entities": list(slot_entities),
+            **_slots(parameters, arity, entity, slot_entities),
         },
         "source": source,
         "versions": [
@@ -335,6 +340,54 @@ def _entity_kinds(parameters: Mapping[str, Any], key: str) -> tuple[str, ...]:
             )
         kinds.append(item)
     return tuple(kinds)
+
+
+def _slots(
+    parameters: Mapping[str, Any],
+    arity: int,
+    entity: str,
+    slot_entities: tuple[str, ...],
+) -> dict[str, int]:
+    if ("current_slot" in parameters) != ("related_slot" in parameters):
+        raise TransformationError(
+            "current_slot and related_slot must be given together"
+        )
+
+    slots = {}
+    if "current_slot" in parameters:
+        for key in ("current_slot", "related_slot"):
+            value = parameters[key]
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 0 <= value < arity
+            ):
+                raise TransformationError(f"{key} must be an integer in [0, {arity})")
+            slots[key] = value
+        if slots["current_slot"] == slots["related_slot"]:
+            raise TransformationError("current_slot and related_slot must differ")
+        kinds = [
+            slot_entities[slot] for slot in slots.values() if slot < len(slot_entities)
+        ]
+        if len(kinds) == 2 and kinds[0] == kinds[1]:
+            # The engine asks every rule of the holder's kind about the holder.
+            raise TransformationError(
+                f"current_slot and related_slot both point to {kinds[0]} in "
+                f"slot_entities: the engine would ask a {kinds[0]} rule about the "
+                "holder, not about each member"
+            )
+
+    current = slots.get("current_slot", 1)
+    if entity in slot_entities and (
+        current >= len(slot_entities) or slot_entities[current] != entity
+    ):
+        message = f"current_slot {current} must point to {entity} in slot_entities"
+        if not slots:
+            message += (
+                "; 1 is the default, write current_slot and related_slot to change it"
+            )
+        raise TransformationError(message)
+    return slots
 
 
 def _positive_int(parameters: Mapping[str, Any], key: str) -> int:

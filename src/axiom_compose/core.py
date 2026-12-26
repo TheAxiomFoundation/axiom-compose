@@ -122,6 +122,7 @@ def compose(spec: ProgramSpec, corpus_state: CorpusState) -> RunnableProgram:
     # over-permissive answer" trap that bit CA SNAP. Specs can opt out per
     # output via `acknowledged_incomplete:` for honest bootstrap states.
     _assert_eligibility_coverage(spec, rules_by_name, gated_outputs)
+    _assert_derived_relation_slots(rules, corpus_state)
 
     payload: dict[str, Any] = {
         "format": "rulespec/v1",
@@ -332,6 +333,46 @@ def _format_relation_shape(shape: tuple[Any, tuple[str, ...]]) -> str:
     arity, kinds = shape
     typed = f"arguments [{', '.join(kinds)}]" if kinds else "no arguments"
     return f"arity {arity} with {typed}"
+
+
+def _assert_derived_relation_slots(
+    rules: list[Mapping[str, Any]], corpus_state: CorpusState
+) -> None:
+    local = {
+        rule["name"]: rule for rule in rules if rule.get("kind") == "data_relation"
+    }
+    for rule in rules:
+        if rule.get("kind") != "derived_relation":
+            continue
+        body = rule["derived_relation"]
+        source = body["source_relation"]
+        target, separator, fragment = source.partition("#")
+        if separator:
+            module = corpus_state.modules.get(target)
+            if module is None:
+                continue
+            name = fragment.removeprefix("relation.")
+            relation = next(
+                (
+                    item
+                    for item in module.payload.get("rules") or ()
+                    if isinstance(item, Mapping)
+                    and item.get("kind") == "data_relation"
+                    and item.get("name") == name
+                ),
+                None,
+            )
+        else:
+            relation = local.get(source)
+        if relation is None:
+            continue
+        _, arguments = _data_relation_shape(relation)
+        sides = body["slot_entities"]
+        if arguments and tuple(sides) != arguments:
+            raise ComposeError(
+                f"{rule['name']} slot_entities {sides} differ from "
+                f"{source} arguments {list(arguments)}"
+            )
 
 
 def _assert_aggregated_relations_typed(rules: list[Mapping[str, Any]]) -> None:
