@@ -1,0 +1,1 @@
+Derived relations can specify `current_slot` and `related_slot` to filter tuples such as `[TaxUnit, Person]`. Composition rejects conflicting directions and slot lists that disagree with the source relation.
