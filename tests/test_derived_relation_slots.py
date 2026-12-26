@@ -89,8 +89,7 @@ rules:
         ("TaxUnit", ["TaxUnit", "Person"], 0, 1),
         ("TaxUnit", ["Person", "TaxUnit"], 1, 0),
         ("TaxUnit", ["TaxUnit", "Payment", "Person"], 0, 2),
-        ("Person", ["Person", "Person"], 0, 1),
-        ("Person", ["Person", "Person"], 1, 0),
+        ("Person", ["Person", "Person"], None, None),
         ("SnapUnit", ["Person", "Household"], None, None),
     ],
 )
@@ -105,6 +104,21 @@ def test_slots(entity, sides, current, related):
     assert block["slot_entities"] == sides
     for key, value in expected.items():
         assert type(block[key]) is int and block[key] == value
+
+
+@pytest.mark.parametrize("entity", ["Person", "Guardian"])
+@pytest.mark.parametrize(
+    "sides,current,related",
+    [
+        (["Person", "Person"], 0, 1),
+        (["Person", "Person"], 1, 0),
+        (["Person", "Payment", "Person"], 0, 2),
+    ],
+)
+def test_same_kind_twice(entity, sides, current, related):
+    params = dict(FILTER, entity=entity, slot_entities=sides, arity=len(sides))
+    with pytest.raises(TransformationError, match="both point to Person"):
+        derived_relation(dict(params, current_slot=current, related_slot=related))
 
 
 @pytest.mark.parametrize("field", ["current_slot", "related_slot"])
@@ -137,12 +151,17 @@ def test_equal_slots(arity):
         (["TaxUnit", "Person"], {"current_slot": 1, "related_slot": 0}),
         (["TaxUnit", "Person"], {}),
         (["Person", "TaxUnit"], {"current_slot": 0, "related_slot": 1}),
+        (["TaxUnit"], {"current_slot": 1, "related_slot": 0}),
+        (["TaxUnit"], {}),
     ],
 )
 def test_wrong_direction(sides, slots):
     current = slots.get("current_slot", 1)
-    with pytest.raises(TransformationError, match=f"current_slot {current}.*TaxUnit"):
+    with pytest.raises(
+        TransformationError, match=f"current_slot {current}.*TaxUnit"
+    ) as error:
         derived_relation(dict(FILTER, slot_entities=sides, **slots))
+    assert ("1 is the default" in str(error.value)) == (not slots)
 
 
 FORWARD = dict(
@@ -202,6 +221,14 @@ def test_local_relation():
     }
     spec = _spec(relation, dict(REVERSE, source_relation=source))
     _assert_mismatch(spec, CorpusState(), source)
+
+
+def test_namesake_of_another_kind():
+    corpus = _corpus(arguments=["TaxUnit", "Person"])
+    namesake = {"kind": "derived", "name": "person_of_return"}
+    corpus.modules[MODULE].payload["rules"].insert(0, namesake)
+    spec = _spec(REVERSE, scope="policies/return-people")
+    _assert_mismatch(spec, corpus, RELATION)
 
 
 def test_untyped_import():

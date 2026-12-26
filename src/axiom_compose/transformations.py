@@ -366,14 +366,27 @@ def _slots(
             slots[key] = value
         if slots["current_slot"] == slots["related_slot"]:
             raise TransformationError("current_slot and related_slot must differ")
+        kinds = [
+            slot_entities[slot] for slot in slots.values() if slot < len(slot_entities)
+        ]
+        if len(kinds) == 2 and kinds[0] == kinds[1]:
+            # The engine asks every rule of the holder's kind about the holder.
+            raise TransformationError(
+                f"current_slot and related_slot both point to {kinds[0]} in "
+                f"slot_entities: the engine would ask a {kinds[0]} rule about the "
+                "holder, not about each member"
+            )
 
     current = slots.get("current_slot", 1)
     if entity in slot_entities and (
         current >= len(slot_entities) or slot_entities[current] != entity
     ):
-        raise TransformationError(
-            f"current_slot {current} must point to {entity} in slot_entities"
-        )
+        message = f"current_slot {current} must point to {entity} in slot_entities"
+        if not slots:
+            message += (
+                "; 1 is the default, write current_slot and related_slot to change it"
+            )
+        raise TransformationError(message)
     return slots
 
 
