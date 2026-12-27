@@ -31,7 +31,9 @@ def build_transformation(pattern: str, parameters: Mapping[str, Any]) -> Rule:
         raise TransformationError(
             f"unknown transformation pattern {pattern!r}; available: {available}"
         ) from exc
-    unknown = sorted(str(key) for key in parameters if key not in PATTERN_FIELDS[pattern])
+    unknown = sorted(
+        str(key) for key in parameters if key not in PATTERN_FIELDS[pattern]
+    )
     if unknown:
         raise TransformationError(f"{pattern} has unknown fields: {', '.join(unknown)}")
     return builder(parameters)
@@ -302,7 +304,10 @@ def _base_rule(
         last = _day(parameters, "effective_to")
         if last < first:
             raise TransformationError("effective_to must not precede effective_from")
-        version = {"effective_from": first.isoformat(), "effective_to": last.isoformat()}
+        version = {
+            "effective_from": first.isoformat(),
+            "effective_to": last.isoformat(),
+        }
     else:
         version = {"effective_from": _string(parameters, "effective_from")}
     version["formula"] = formula
