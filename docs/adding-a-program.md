@@ -35,13 +35,17 @@ scope:
 rounding: half-even
 ```
 
-To give a derived output a last day, write `effective_from: '2026-01-01'` and
-`effective_to: '2026-09-30'`. Quote both dates. The last day is inclusive and
-can equal the first. The engine checks only the first day of each period, so
-a yearly query for 2026 still gets the whole answer. October is the first
-month without an answer because it begins after the last day. Unknown fields
-are errors. A relation filter cannot take a last day, and a data relation
-takes neither date.
+To give a joined rule a last day, write both dates in its entry under
+`transformations`, in quotes: `effective_from: '2026-01-01'` and
+`effective_to: '2026-09-30'`. The last day still counts, and it can equal the
+first. The engine looks only at the first day of the period that is asked for.
+So a query for the year 2026 still gets the full answer of this rule, October
+to December included. If a rule ends during a year, query month by month. From
+October on, a query for this rule, or for any rule that reads it, ends with an
+error, and the other outputs in the same query get no answer either. A rule
+that takes over in October needs a name of its own, because the engine refuses
+two rules with one name. Unknown fields are errors. A relation filter cannot
+take a last day, and a data relation takes neither date.
 
 `scope` entries become RuleSpec imports. `federal` resolves to `us:` and
 `state` resolves to the jurisdiction prefix before the slash in `program`.
