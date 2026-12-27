@@ -35,6 +35,12 @@ scope:
 rounding: half-even
 ```
 
+To give a derived output a last day, write `effective_from: '2026-01-01'` and
+`effective_to: '2026-09-30'`. Quote both dates. The last day is inclusive and
+can equal the first. The engine checks only the first day of each period, so
+a yearly query for 2026 still gets the whole answer. October is the first
+month without an answer because it begins after the last day.
+
 `scope` entries become RuleSpec imports. `federal` resolves to `us:` and
 `state` resolves to the jurisdiction prefix before the slash in `program`.
 Direct prefixes such as `us-ny:` may also be used.

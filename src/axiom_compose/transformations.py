@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
+from datetime import date
 from typing import Any
 
 
@@ -257,7 +258,15 @@ def _base_rule(
     formula: str,
     dtype: str | None = None,
 ) -> Rule:
-    effective_from = _string(parameters, "effective_from")
+    if "effective_to" in parameters:
+        first = _day(parameters, "effective_from")
+        last = _day(parameters, "effective_to")
+        if last < first:
+            raise TransformationError("effective_to must not precede effective_from")
+        version = {"effective_from": first.isoformat(), "effective_to": last.isoformat()}
+    else:
+        version = {"effective_from": _string(parameters, "effective_from")}
+    version["formula"] = formula
     source = _string(
         parameters,
         "source",
@@ -270,17 +279,22 @@ def _base_rule(
         "dtype": dtype or _string(parameters, "dtype", default="Money"),
         "period": _string(parameters, "period", default="Month"),
         "source": source,
-        "versions": [
-            {
-                "effective_from": effective_from,
-                "formula": formula,
-            }
-        ],
+        "versions": [version],
     }
     unit = parameters.get("unit")
     if unit is not None:
         rule["unit"] = _string(parameters, "unit")
     return rule
+
+
+def _day(parameters: Mapping[str, Any], key: str) -> date:
+    value = parameters.get(key)
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise TransformationError(f"{key} must be a real date in YYYY-MM-DD string form")
 
 
 def _string(

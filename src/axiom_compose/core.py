@@ -1311,9 +1311,10 @@ def _apply_auto_gate_outputs(
             "source": rule.get("source", ""),
             "conditions": [core_name, *gate_uncovered],
         }
-        effective_from = (rule.get("versions") or [{}])[0].get("effective_from")
-        if effective_from:
-            wrapper_params["effective_from"] = effective_from
+        version = (rule.get("versions") or [{}])[0]
+        for key in ("effective_from", "effective_to"):
+            if key in version:
+                wrapper_params[key] = version[key]
         new_rules.append(build_transformation("all_of", wrapper_params))
 
     return new_rules, frozenset(processed)
