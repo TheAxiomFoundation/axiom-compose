@@ -31,6 +31,9 @@ def build_transformation(pattern: str, parameters: Mapping[str, Any]) -> Rule:
         raise TransformationError(
             f"unknown transformation pattern {pattern!r}; available: {available}"
         ) from exc
+    unknown = sorted(str(key) for key in parameters if key not in PATTERN_FIELDS[pattern])
+    if unknown:
+        raise TransformationError(f"{pattern} has unknown fields: {', '.join(unknown)}")
     return builder(parameters)
 
 
@@ -248,6 +251,42 @@ PATTERNS: dict[str, Builder] = {
     "derived_relation": derived_relation,
     "sum_terms": sum_terms,
     "table_lookup_with_extension": table_lookup_with_extension,
+}
+
+
+_COMMON = {"pattern", "name", "source"}
+# Judgment patterns accept dtype for compatibility but always emit Judgment.
+_DATED = _COMMON | {
+    "effective_from",
+    "effective_to",
+    "entity",
+    "dtype",
+    "period",
+    "unit",
+}
+PATTERN_FIELDS = {
+    "all_of": _DATED | {"conditions"},
+    "any_of": _DATED | {"conditions"},
+    "any_related": _DATED | {"relation", "condition"},
+    "conditional_value": _DATED | {"condition", "when_true", "when_false"},
+    "derived_formula": _DATED | {"formula"},
+    "sum_terms": _DATED | {"terms"},
+    "table_lookup_with_extension": _DATED
+    | {"index", "table", "extension", "minimum_index", "maximum_index"},
+    # The engine does not enforce the end date of a relation filter.
+    "derived_relation": _COMMON
+    | {
+        "effective_from",
+        "arity",
+        "source_relation",
+        "entity",
+        "member_relation",
+        "predicate",
+        "slot_entities",
+        "current_slot",
+        "related_slot",
+    },
+    "data_relation": _COMMON | {"arity", "arguments"},
 }
 
 

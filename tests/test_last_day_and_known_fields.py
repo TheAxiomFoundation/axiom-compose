@@ -15,7 +15,12 @@ from axiom_compose import (
     load_spec,
 )
 from axiom_compose.spec import ProgramSpec
-from axiom_compose.transformations import TransformationError, build_transformation
+from axiom_compose.transformations import (
+    PATTERN_FIELDS,
+    PATTERNS,
+    TransformationError,
+    build_transformation,
+)
 
 FIRST = "2026-01-01"
 LAST = "2026-09-30"
@@ -159,6 +164,87 @@ def test_open_ended_bytes():
         program.source
         == (root / "golden" / "simple-benefit.rulespec.yaml").read_bytes()
     )
+
+
+def _parameters(pattern):
+    common = {"pattern": pattern, "name": "answer", "source": "fixture"}
+    kinds = ["Person", "Household"]
+    if pattern == "data_relation":
+        return {**common, "arity": 2, "arguments": kinds}
+    if pattern == "derived_relation":
+        return {
+            **common,
+            "arity": 2,
+            "effective_from": FIRST,
+            "entity": "Household",
+            "source_relation": "members",
+            "member_relation": "included",
+            "predicate": "eligible",
+            "slot_entities": kinds,
+            "current_slot": 1,
+            "related_slot": 0,
+        }
+    return {
+        **common,
+        **DATED[pattern],
+        "effective_from": FIRST,
+        "effective_to": LAST,
+        "entity": "Household",
+        "period": "Month",
+        "dtype": "Money",
+        "unit": "USD",
+    }
+
+
+@pytest.mark.parametrize("pattern", PATTERNS)
+def test_unknown_field(pattern):
+    with pytest.raises(TransformationError, match=rf"{pattern}.*effective_too"):
+        build_transformation(pattern, {**_parameters(pattern), "effective_too": None})
+
+
+def test_unknown_fields_before_build():
+    with pytest.raises(TransformationError, match="sum_terms.*zebra_a.*zebra_b"):
+        build_transformation("sum_terms", {"zebra_b": 1, "zebra_a": 2})
+
+
+@pytest.mark.parametrize(
+    "pattern,key",
+    [("derived_relation", "effective_to"), ("data_relation", "effective_from")],
+)
+def test_relation_dates(pattern, key):
+    with pytest.raises(TransformationError, match=rf"{pattern}.*{key}"):
+        build_transformation(pattern, {**_parameters(pattern), key: LAST})
+
+
+class RecordingDict(dict):
+    def __init__(self, values):
+        super().__init__(values)
+        self.read = set()
+
+    def get(self, key, default=None):
+        self.read.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key):
+        self.read.add(key)
+        return super().__getitem__(key)
+
+    def __contains__(self, key):
+        self.read.add(key)
+        return super().__contains__(key)
+
+
+@pytest.mark.parametrize("pattern", PATTERNS)
+def test_fields_read(pattern):
+    assert PATTERNS.keys() == PATTERN_FIELDS.keys()
+    params = RecordingDict(_parameters(pattern))
+    fields = PATTERN_FIELDS[pattern]
+    assert params.keys() == fields
+    rule = build_transformation(pattern, params)
+    if pattern in {"all_of", "any_of", "any_related"}:
+        assert rule["dtype"] == "Judgment"
+        fields = fields - {"dtype"}
+    assert params.read == fields
 
 
 MODULE = """format: rulespec/v1
