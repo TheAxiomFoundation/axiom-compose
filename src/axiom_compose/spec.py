@@ -160,10 +160,69 @@ class ProgramSpec:
         return payload
 
 
+class _SpecLoader(yaml.SafeLoader):
+    def compose_node(self, parent, index):
+        # Aliases share the anchor's node and start mark. Keep the location
+        # of each key occurrence so diagnostics point at the alias itself.
+        if isinstance(parent, yaml.MappingNode) and index is None:
+            if not parent.value:
+                parent.key_marks = []
+            parent.key_marks.append(self.peek_event().start_mark)
+        return super().compose_node(parent, index)
+
+
+def _walk_nodes(root):
+    pending = [root]
+    visited = set()
+    while pending:
+        node = pending.pop()
+        if node in visited:
+            continue
+        visited.add(node)
+        yield node
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                pending.extend((key, value))
+        elif isinstance(node, yaml.SequenceNode):
+            pending.extend(node.value)
+
+
+def _check_keys(root):
+    # Construct only scalar keys. Constructing a mapping flattens merges
+    # in place, making a legal override look like a duplicate.
+    constructor = yaml.constructor.SafeConstructor()
+    earliest = None
+    for node in _walk_nodes(root):
+        if not isinstance(node, yaml.MappingNode) or not node.value:
+            continue
+        marks = {}
+        for (key, _), mark in zip(node.value, node.key_marks, strict=True):
+            if (
+                not isinstance(key, yaml.ScalarNode)
+                or key.tag == "tag:yaml.org,2002:merge"
+            ):
+                continue
+            # PyYAML treats an unquoted '=' as a string in key position.
+            if key.tag == "tag:yaml.org,2002:value":
+                value = key.value
+            else:
+                value = constructor.construct_object(key)
+            first = marks.setdefault(value, mark)
+            if first is not mark and (earliest is None or mark.index < earliest[0]):
+                earliest = (mark.index, value, first.line + 1, mark.line + 1)
+    if earliest:
+        _, value, first, line = earliest
+        raise SpecError(
+            f"{value} stands twice in one mapping, on lines {first} and {line}; write it once"
+        )
+
+
 def load_spec(path: str | Path) -> ProgramSpec:
     """Load a program spec from YAML."""
 
-    payload = yaml.safe_load(Path(path).read_text()) or {}
+    text = Path(path).read_text()
+    _check_keys(yaml.compose(text, Loader=_SpecLoader))
+    payload = yaml.safe_load(text) or {}
     if not isinstance(payload, Mapping):
         raise SpecError("spec root must be a mapping")
     return ProgramSpec.from_mapping(payload)

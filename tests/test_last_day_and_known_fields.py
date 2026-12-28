@@ -153,6 +153,7 @@ def test_auto_gate_last_day():
         for rule in compose(spec, corpus).payload["rules"]
     }
     for name in ("widget_eligible_core", "widget_eligible"):
+        assert versions[name]["effective_from"] == FIRST
         assert versions[name]["effective_to"] == LAST
 
 
